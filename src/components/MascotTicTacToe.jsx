@@ -233,7 +233,7 @@ export function MascotTicTacToe({ isOpen, onClose, user }) {
   const [isMultiplayer, setIsMultiplayer] = useState(false)
   const [mySymbol, setMySymbol] = useState('GM') // GM starts
   const [opponent, setOpponent] = useState(null)
-  const [, setRoomId] = useState(null)
+  const roomIdRef = useRef(null)
   
   // Realtime Lobby States
   const [onlineUsers, setOnlineUsers] = useState([])
@@ -251,11 +251,11 @@ export function MascotTicTacToe({ isOpen, onClose, user }) {
   const [notice, setNotice] = useState(null)
   const noticeTimer = useRef(null)
 
-  const showNotice = (text) => {
+  const showNotice = useCallback((text) => {
     clearTimeout(noticeTimer.current)
     setNotice(text)
     noticeTimer.current = setTimeout(() => setNotice(null), 5000)
-  }
+  }, [])
 
   useEffect(() => () => clearTimeout(noticeTimer.current), [])
 
@@ -306,9 +306,31 @@ export function MascotTicTacToe({ isOpen, onClose, user }) {
   }, [isOpen, user])
 
   // Multi-player Game Room Actions
-  const joinGameRoom = (newRoomId, opp, symbol) => {
+  // Reset only the board, not the match scores.
+  const resetGame = useCallback(() => {
+    clearTimeout(aiTimerRef.current)
+    setBoard(Array(9).fill(null))
+    setCurrentPlayer('GM')
+    setGameResult(null)
+    setAiThinking(false)
+    setShowConfetti(false)
+  }, [])
+
+  const exitMultiplayer = useCallback(() => {
+    if (gameChannelRef.current) {
+      gameChannelRef.current.send({ type: 'broadcast', event: 'leave' })
+      supabase.removeChannel(gameChannelRef.current)
+      gameChannelRef.current = null
+    }
+    setIsMultiplayer(false)
+    roomIdRef.current = null
+    setOpponent(null)
+    resetGame()
+  }, [resetGame])
+
+  const joinGameRoom = useCallback((newRoomId, opp, symbol) => {
     setIsMultiplayer(true)
-    setRoomId(newRoomId)
+    roomIdRef.current = newRoomId
     setOpponent(opp)
     setMySymbol(symbol)
     resetGame()
@@ -330,14 +352,18 @@ export function MascotTicTacToe({ isOpen, onClose, user }) {
         showNotice(`${opp?.username || 'Your opponent'} left the game.`)
         exitMultiplayer()
       })
-      .subscribe()
-    
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          showNotice('Connection to the game failed. Moves may not send — try reopening the game.')
+        }
+      })
+
     gameChannelRef.current = gameChan
-  }
+  }, [resetGame, exitMultiplayer, showNotice])
 
   useEffect(() => {
     joinGameRoomRef.current = joinGameRoom
-  })
+  }, [joinGameRoom])
 
   const sendRequest = async (targetUser) => {
     if (!lobbyChannelRef.current) return
@@ -361,18 +387,6 @@ export function MascotTicTacToe({ isOpen, onClose, user }) {
     
     setIncomingRequests(prev => prev.filter(r => r.id !== requester.id))
     joinGameRoom(newRoomId, requester, 'CM') // Acceptor plays as CM
-  }
-
-  const exitMultiplayer = () => {
-    if (gameChannelRef.current) {
-      gameChannelRef.current.send({ type: 'broadcast', event: 'leave' })
-      supabase.removeChannel(gameChannelRef.current)
-      gameChannelRef.current = null
-    }
-    setIsMultiplayer(false)
-    setRoomId(null)
-    setOpponent(null)
-    resetGame()
   }
 
   // Check game win condition
@@ -439,15 +453,6 @@ export function MascotTicTacToe({ isOpen, onClose, user }) {
       setCurrentPlayer('CM')
     }
   }, [board, currentPlayer, gameResult, isMultiplayer, mySymbol])
-
-  const resetGame = () => {
-    clearTimeout(aiTimerRef.current)
-    setBoard(Array(9).fill(null))
-    setCurrentPlayer('GM')
-    setGameResult(null)
-    setAiThinking(false)
-    setShowConfetti(false)
-  }
 
   const handlePlayAgain = () => {
     resetGame()

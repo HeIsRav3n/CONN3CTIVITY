@@ -22,6 +22,34 @@ const pool = NEON_URL ? new Pool({ connectionString: NEON_URL, ssl: { rejectUnau
 
 const COLOURS = ['#22c55e','#ef4444','#3b82f6','#f59e0b','#a855f7','#ec4899','#06b6d4','#f97316','#8b5cf6','#14b8a6']
 
+// Deterministic per-member style (M5): colour and group derive from the
+// Discord user id, never from list position — the same member keeps the
+// same bubble colour no matter which writer synced last or how many
+// members joined since.
+function colourIndexFor(userId) {
+  return Number(BigInt(userId) % BigInt(COLOURS.length))
+}
+function styleFor(userId) {
+  const idx = colourIndexFor(userId)
+  return { color: COLOURS[idx], group: (idx % 8) + 1 }
+}
+
+// Fetch every guild member, paging with the `after` cursor (M5). The old
+// single call capped at limit=1000 and would silently truncate the
+// Conn3ctor list once the guild passed 1,000 members.
+async function fetchAllMembers() {
+  const all = []
+  let after = '0'
+  while (true) {
+    const batch = await discordGet(`/guilds/${GUILD_ID}/members?limit=1000&after=${after}`)
+    if (!Array.isArray(batch) || !batch.length) break
+    all.push(...batch)
+    after = batch[batch.length - 1]?.user?.id || after
+    if (batch.length < 1000) break
+  }
+  return all
+}
+
 function discordGet(path) {
   return new Promise((resolve, reject) => {
     const req = https.request({
@@ -34,7 +62,10 @@ function discordGet(path) {
       res.on('data', c => body += c)
       res.on('end', () => {
         if (res.statusCode !== 200) reject(new Error(`Discord ${path} → ${res.statusCode}: ${body}`))
-        else resolve(JSON.parse(body))
+        else {
+          try { resolve(JSON.parse(body)) }
+          catch (err) { reject(new Error(`Discord ${path} → invalid JSON: ${err.message}`)) }
+        }
       })
     })
     req.on('error', reject)
@@ -62,7 +93,7 @@ async function neonUpsert(table, rows) {
 
 async function run() {
   console.log('[Sync] Fetching Discord members…')
-  const members = await discordGet(`/guilds/${GUILD_ID}/members?limit=1000`)
+  const members = await fetchAllMembers()
   console.log(`[Sync] ${members.length} total members fetched.`)
 
   const conn3ctors = members.filter(m => m.roles.includes(ROLE_ID))
@@ -77,9 +108,9 @@ async function run() {
   }
   const neonNodes = []
 
-  conn3ctors.forEach((member, i) => {
+  conn3ctors.forEach((member) => {
     const u = member.user
-    const color = COLOURS[i % COLOURS.length]
+    const { color, group } = styleFor(u.id)
     const avatarUrl = u.avatar
       ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128`
       : `https://cdn.discordapp.com/embed/avatars/${Number(BigInt(u.id) % 6n)}.png`
@@ -87,11 +118,9 @@ async function run() {
     const nick = member.nick || u.global_name || u.username
     const xMatch = nick.match(/@([a-zA-Z0-9_]{1,15})/)
     const xHandle = xMatch ? xMatch[1] : null
-    const isLeft = i % 2 === 0
-
-    graphData.nodes.push({ id: u.id, name: nick, discordHandle: username, xHandle, group: isLeft ? 1 : 2, color, avatar: avatarUrl })
-    graphData.links.push({ source: 'main', target: u.id, color: isLeft ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)' })
-    neonNodes.push({ id: u.id, name: nick, discord_handle: username, avatar: avatarUrl, color, group: isLeft ? 1 : 2, x_handle: xHandle, updated_at: new Date().toISOString() })
+    graphData.nodes.push({ id: u.id, name: nick, discordHandle: username, xHandle, group, color, avatar: avatarUrl })
+    graphData.links.push({ source: 'main', target: u.id, color })
+    neonNodes.push({ id: u.id, name: nick, discord_handle: username, avatar: avatarUrl, color, group, x_handle: xHandle, updated_at: new Date().toISOString() })
   })
 
   fs.writeFileSync(JSON_NODES, JSON.stringify(graphData, null, 2))
