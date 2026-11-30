@@ -1,5 +1,8 @@
 import { motion } from 'framer-motion'
 import { SITE_DATA } from '../data/siteData'
+import { fetchStats, statusLabel, statusColor } from '../lib/api'
+import { useLiveQuery } from '../hooks/useLiveQuery'
+import serverInsights from '../data/serverInsights.json'
 
 const NAV = [
   { label: 'Home', href: '#home' },
@@ -11,6 +14,18 @@ const NAV = [
 ]
 
 export function Footer() {
+  // Live status line (research: trust signals as numbers, next to the
+  // claim). Same live source as the hero — never hardcoded.
+  const { data: stats, status, realtime } = useLiveQuery({
+    fetcher: fetchStats,
+    initial: serverInsights,
+    table: 'server_stats',
+    applyRealtime: (payload, prev) => payload.new || prev,
+  })
+  const members = stats?.total_members ?? null
+  const online = stats?.approximate_presence_count ?? null
+  const color = statusColor(status)
+
   return (
     <footer
       className="relative py-12 md:py-16 px-4 overflow-hidden"
@@ -132,10 +147,34 @@ export function Footer() {
           </div>
         </div>
 
+        {/* Live status line — mono metadata, same language as the chapters */}
+        <div
+          className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-2"
+          style={{ borderTop: '1px solid rgba(255,255,255,0.04)' }}
+        >
+          <p
+            className="font-['Josefin_Sans'] text-[0.6rem] tracking-[0.3em] uppercase flex items-center gap-2"
+            style={{ color: 'rgba(237,232,220,0.45)' }}
+          >
+            <span className="relative flex h-1.5 w-1.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-70" style={{ background: color }} />
+              <span className="relative inline-flex rounded-full h-1.5 w-1.5" style={{ background: color }} />
+            </span>
+            {statusLabel(status, { realtime })} · All systems live
+          </p>
+          <p
+            className="font-['Josefin_Sans'] text-[0.6rem] tracking-[0.3em] uppercase tabular-nums"
+            style={{ color: 'rgba(237,232,220,0.45)' }}
+          >
+            {members != null && online != null
+              ? `${members.toLocaleString()} members · ${online.toLocaleString()} online`
+              : 'Live member count loading'}
+          </p>
+        </div>
+
         {/* Bottom bar */}
         <div
           className="pt-6 md:pt-8 flex flex-col md:flex-row items-center justify-between gap-2 md:gap-4"
-          style={{ borderTop: '1px solid rgba(255,255,255,0.04)' }}
         >
           <motion.p
             initial={{ opacity: 0 }}

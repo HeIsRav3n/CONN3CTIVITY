@@ -5,6 +5,7 @@ import { SITE_DATA } from '../data/siteData'
 import { twitterProfileUrl } from '../lib/sanitizeUrl'
 import { useLiveQuery } from '../hooks/useLiveQuery'
 import { supabase, profileMatchFilter } from '../lib/supabase'
+import { ChapterLine } from '../components/SectionHeader'
 
 function normalizeCommunities(value) {
   if (Array.isArray(value)) return value.filter(Boolean)
@@ -92,6 +93,7 @@ export function MVCSection() {
           viewport={{ once: true }}
           className="text-center mb-12"
         >
+          <ChapterLine index="02" label="MVC Spotlight" />
           <div className="inline-flex items-center gap-3 px-4 py-1.5 rounded-full border border-[#C9A96E]/30 bg-[#C9A96E]/10 mb-6 backdrop-blur-md">
             <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: badgeColor }} />
             <span className="font-josefin text-[0.65rem] tracking-[0.3em] uppercase" style={{ color: badgeColor }}>

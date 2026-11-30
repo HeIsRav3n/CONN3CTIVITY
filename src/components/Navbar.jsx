@@ -37,6 +37,7 @@ export function Navbar({ user, onLogout, onProfileClick }) {
   const [soundMuted, setSoundMutedState] = useState(() => isSoundMuted())
   const [loginError, setLoginError] = useState('')
   const [loginBusy, setLoginBusy] = useState(false)
+  const [openGroup, setOpenGroup] = useState(null)
 
   const handleDiscordLogin = async () => {
     setLoginError('')
@@ -56,7 +57,10 @@ export function Navbar({ user, onLogout, onProfileClick }) {
 
   useEffect(() => subscribeSoundMuted(setSoundMutedState), [])
 
-  // Track active section with a single IntersectionObserver for all sections
+  // Track active section with a single IntersectionObserver for all sections.
+  // Sections below the hero are lazy chunks, so they may not exist yet when
+  // this runs: a MutationObserver re-scans and observes each id as its
+  // chunk mounts.
   useEffect(() => {
     const sections = ['home', 'about', 'mvc-spotlight', 'partnerships', 'team', 'map', 'detectivity', 'connect']
     const observer = new IntersectionObserver(
@@ -68,12 +72,33 @@ export function Navbar({ user, onLogout, onProfileClick }) {
       },
       { threshold: 0.3 },
     )
-    sections.forEach((id) => {
-      const el = document.getElementById(id)
-      if (el) observer.observe(el)
-    })
-    return () => observer.disconnect()
+    const observed = new Set()
+    const scan = () => {
+      sections.forEach((id) => {
+        if (observed.has(id)) return
+        const el = document.getElementById(id)
+        if (el) {
+          observer.observe(el)
+          observed.add(id)
+        }
+      })
+    }
+    scan()
+    const mo = new MutationObserver(scan)
+    mo.observe(document.body, { childList: true, subtree: true })
+    return () => {
+      observer.disconnect()
+      mo.disconnect()
+    }
   }, [])
+
+  // Close any open dropdown on Escape
+  useEffect(() => {
+    if (!openGroup) return undefined
+    const onKey = (e) => { if (e.key === 'Escape') setOpenGroup(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [openGroup])
 
   // Lock body scroll and close on Escape while the mobile menu is open
   useEffect(() => {
@@ -95,6 +120,34 @@ export function Navbar({ user, onLogout, onProfileClick }) {
     { label: 'Map', href: '#map', id: 'map' },
     { label: 'Detectivity', href: '#detectivity', id: 'detectivity' },
     { label: 'Connect', href: '#connect', id: 'connect' },
+  ]
+
+  // Desktop mega menu: three grouped panels, each item with a one-line
+  // description where it needs explaining. Home and Connect stay direct.
+  const navGroups = [
+    {
+      label: 'Network', id: 'about',
+      items: [
+        { label: 'About', href: '#about', id: 'about', desc: 'What we are' },
+        { label: 'Conn3ction Map', href: '#map', id: 'map', desc: 'Every Conn3ctor, live' },
+        { label: 'Team', href: '#team', id: 'team', desc: 'The people behind it' },
+      ],
+    },
+    {
+      label: 'Community', id: 'mvc-spotlight',
+      items: [
+        { label: 'MVC Spotlight', href: '#mvc-spotlight', id: 'mvc-spotlight', desc: 'Most Valuable Conn3ctor' },
+        { label: 'Partnerships', href: '#partnerships', id: 'partnerships', desc: 'Communities we work with' },
+        { label: 'Goals', href: '#connect', id: 'connect', desc: 'Where this is going' },
+      ],
+    },
+    {
+      label: 'Safety', id: 'detectivity',
+      items: [
+        { label: 'Detectivity', href: '#detectivity', id: 'detectivity', desc: 'Scam reports, verified' },
+        { label: 'Connect', href: '#connect', id: 'connect', desc: 'Request Discord access' },
+      ],
+    },
   ]
 
   const getSectionLink = (sectionId) => {
@@ -149,51 +202,122 @@ export function Navbar({ user, onLogout, onProfileClick }) {
               <NavLogo />
             </motion.a>
 
-            {/* Desktop nav links */}
+            {/* Desktop nav: Home, three grouped dropdowns, Connect */}
             <div className="hidden lg:flex items-center gap-6 xl:gap-8">
-              {navLinks.map((link) => {
-                const isActive = getSectionLink(activeSection) === link.id
+              <NavTopLink label="Home" href="#home" active={getSectionLink(activeSection) === 'home'} />
+              {navGroups.map((group) => {
+                const isActive = group.items.some((item) => getSectionLink(activeSection) === item.id)
+                const open = openGroup === group.label
                 return (
-                  <motion.a
-                    key={link.label}
-                    href={link.href}
-                    style={{
-                      fontFamily: "'Josefin Sans', sans-serif",
-                      fontWeight: 300,
-                      fontSize: '0.68rem',
-                      letterSpacing: '0.18em',
-                      textTransform: 'uppercase',
-                      color: isActive
-                        ? 'rgba(201,169,110,0.95)'
-                        : 'rgba(237,232,220,0.5)',
-                      position: 'relative',
-                      paddingBottom: '2px',
-                      transition: 'color 0.3s ease',
-                    }}
-                    whileHover={{
-                      color: 'rgba(237,232,220,1)',
-                      y: -1,
-                    }}
-                    transition={{ duration: 0.2 }}
+                  <div
+                    key={group.label}
+                    className="relative"
+                    onMouseEnter={() => setOpenGroup(group.label)}
+                    onMouseLeave={() => setOpenGroup(null)}
                   >
-                    {link.label}
-                    <motion.span
-                      animate={{ scaleX: isActive ? 1 : 0, opacity: isActive ? 1 : 0 }}
-                      transition={{ duration: 0.3 }}
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-haspopup="true"
+                      onClick={() => setOpenGroup(open ? null : group.label)}
+                      onFocus={() => setOpenGroup(group.label)}
                       style={{
-                        position: 'absolute',
-                        bottom: -2,
-                        left: 0,
-                        right: 0,
-                        height: '1px',
-                        background: 'linear-gradient(90deg, transparent, #C9A96E, transparent)',
-                        transformOrigin: 'center',
-                        display: 'block',
+                        fontFamily: "'Josefin Sans', sans-serif",
+                        fontWeight: 300,
+                        fontSize: '0.68rem',
+                        letterSpacing: '0.18em',
+                        textTransform: 'uppercase',
+                        color: isActive ? 'rgba(201,169,110,0.95)' : 'rgba(237,232,220,0.5)',
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        padding: '6px 0 2px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
                       }}
-                    />
-                  </motion.a>
+                    >
+                      {group.label}
+                      <span aria-hidden="true" style={{ fontSize: '0.55rem', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.25s' }}>▾</span>
+                      <span
+                        style={{
+                          position: 'absolute',
+                          bottom: -2,
+                          left: 0,
+                          right: 0,
+                          height: '1px',
+                          background: 'linear-gradient(90deg, transparent, #C9A96E, transparent)',
+                          transform: isActive ? 'scaleX(1)' : 'scaleX(0)',
+                          opacity: isActive ? 1 : 0,
+                          transition: 'transform 0.3s, opacity 0.3s',
+                        }}
+                      />
+                    </button>
+                    <AnimatePresence>
+                      {open && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: 8 }}
+                          transition={{ duration: 0.22, ease: luxuryEase }}
+                          className="absolute left-1/2 -translate-x-1/2 top-full pt-3"
+                          style={{ zIndex: 60 }}
+                        >
+                          <div
+                            className="w-64 p-2"
+                            style={{
+                              background: 'rgba(11,10,8,0.97)',
+                              border: '1px solid rgba(201,169,110,0.18)',
+                              boxShadow: '0 24px 60px rgba(0,0,0,0.6)',
+                              borderRadius: 4,
+                              backdropFilter: 'blur(24px)',
+                            }}
+                          >
+                            {group.items.map((item) => (
+                              <a
+                                key={item.label}
+                                href={item.href}
+                                onClick={() => setOpenGroup(null)}
+                                className="block px-4 py-3 rounded-sm"
+                                style={{ textDecoration: 'none' }}
+                                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(237,232,220,0.05)' }}
+                                onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent' }}
+                              >
+                                <span
+                                  className="block"
+                                  style={{
+                                    fontFamily: "'Josefin Sans', sans-serif",
+                                    fontWeight: 400,
+                                    fontSize: '0.72rem',
+                                    letterSpacing: '0.18em',
+                                    textTransform: 'uppercase',
+                                    color: getSectionLink(activeSection) === item.id ? '#C9A96E' : 'rgba(237,232,220,0.85)',
+                                  }}
+                                >
+                                  {item.label}
+                                </span>
+                                <span
+                                  className="block mt-1"
+                                  style={{
+                                    fontFamily: "'Josefin Sans', sans-serif",
+                                    fontWeight: 300,
+                                    fontSize: '0.65rem',
+                                    letterSpacing: '0.06em',
+                                    color: 'rgba(237,232,220,0.4)',
+                                  }}
+                                >
+                                  {item.desc}
+                                </span>
+                              </a>
+                            ))}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
                 )
               })}
+              <NavTopLink label="Connect" href="#connect" active={getSectionLink(activeSection) === 'connect'} />
             </div>
 
             {/* CTA buttons */}
@@ -424,6 +548,43 @@ export function Navbar({ user, onLogout, onProfileClick }) {
             )}
           </AnimatePresence>
         </motion.nav>
+  )
+}
+
+function NavTopLink({ label, href, active }) {
+  return (
+    <motion.a
+      href={href}
+      style={{
+        fontFamily: "'Josefin Sans', sans-serif",
+        fontWeight: 300,
+        fontSize: '0.68rem',
+        letterSpacing: '0.18em',
+        textTransform: 'uppercase',
+        color: active ? 'rgba(201,169,110,0.95)' : 'rgba(237,232,220,0.5)',
+        position: 'relative',
+        paddingBottom: '2px',
+        transition: 'color 0.3s ease',
+      }}
+      whileHover={{ color: 'rgba(237,232,220,1)', y: -1 }}
+      transition={{ duration: 0.2 }}
+    >
+      {label}
+      <motion.span
+        animate={{ scaleX: active ? 1 : 0, opacity: active ? 1 : 0 }}
+        transition={{ duration: 0.3 }}
+        style={{
+          position: 'absolute',
+          bottom: -2,
+          left: 0,
+          right: 0,
+          height: '1px',
+          background: 'linear-gradient(90deg, transparent, #C9A96E, transparent)',
+          transformOrigin: 'center',
+          display: 'block',
+        }}
+      />
+    </motion.a>
   )
 }
 
