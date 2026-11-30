@@ -6,6 +6,7 @@ import { useLiveQuery } from '../hooks/useLiveQuery'
 import { supabase, profileMatchFilter } from '../lib/supabase'
 import { twitterProfileUrl, telegramProfileUrl } from '../lib/sanitizeUrl'
 import { RadialBubbleMap } from '../components/map/RadialBubbleMap'
+import { ChapterLine } from '../components/SectionHeader'
 
 const FALLBACK_ROWS = (STATIC_DATA?.nodes || [])
   .filter(n => n.id !== 'main')
@@ -319,6 +320,8 @@ export function MapSection() {
           transition={{ duration: 0.7 }}
           className="text-center mb-8"
         >
+          <ChapterLine index="05" label="The Map" />
+          <p className="font-['Josefin_Sans'] text-[0.6rem] tracking-[0.3em] uppercase text-center mb-4" style={{ color: 'rgba(237,232,220,0.3)' }}>Altitude 05 — from local to global</p>
           <div className="flex items-center justify-center gap-3 mb-5">
             <div
               className="inline-flex px-3 py-1 rounded-full font-['Josefin_Sans'] text-[0.6rem] tracking-[0.35em] uppercase"

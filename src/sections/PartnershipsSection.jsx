@@ -3,6 +3,7 @@ import { CommunityCard } from '../components/CommunityCard'
 import { AtmosphereBackdrop } from '../components/AtmosphereBackdrop'
 import { PARTNERSHIPS } from '../data/siteData'
 import { fadeIn, fadeUp, staggerContainer, viewportOnce } from '../lib/motion'
+import { ChapterLine } from '../components/SectionHeader'
 
 export function PartnershipsSection() {
   return (
@@ -18,6 +19,7 @@ export function PartnershipsSection() {
           viewport={viewportOnce}
           className="text-center mb-14"
         >
+          <ChapterLine index="03" label="Partnerships" />
           <motion.div
             variants={fadeUp}
             className="tag-gold inline-flex mb-8"

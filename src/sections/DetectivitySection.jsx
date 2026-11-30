@@ -1,6 +1,7 @@
 import { useState, useMemo, lazy, Suspense, Fragment } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import scammers from '../data/scammers.json'
+import { ChapterLine } from '../components/SectionHeader'
 
 // The investigation modal (chat history plus evidence images) is a separate
 // chunk that only loads when a case is actually opened.
@@ -133,6 +134,7 @@ export function DetectivitySection() {
 
         {/* Header */}
         <div className="text-center mb-16">
+          <ChapterLine index="06" label="Detectivity" />
           <motion.div
             initial={{ opacity: 0 }}
             whileInView={{ opacity: 1 }}
