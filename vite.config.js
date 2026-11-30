@@ -23,8 +23,5 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       localApiPlugin(),
     ],
-    optimizeDeps: {
-      include: ['three', '@react-three/fiber'],
-    },
   }
 })

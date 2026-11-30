@@ -67,6 +67,10 @@ async function tryPlayWelcome() {
 /**
  * Auto-plays welcome on load via singleton + early HTML audio.
  * Does not pause/destroy audio on effect cleanup (fixes Strict Mode killing playback).
+ *
+ * ONE autoplay path: the early timer retries live in public/boot.js (loaded
+ * before React mounts). This hook only reacts to mute changes, pageshow and
+ * focus, and to the audio becoming playable — it runs no timers of its own.
  */
 export function useWelcomeSound({ enabled = true } = {}) {
   useEffect(() => {
@@ -81,9 +85,6 @@ export function useWelcomeSound({ enabled = true } = {}) {
     } else {
       tryPlayWelcome()
     }
-
-    const times = [0, 80, 250, 600, 1200, 2500, 5000]
-    const timers = times.map((ms) => window.setTimeout(() => tryPlayWelcome(), ms))
 
     const onCanPlay = () => tryPlayWelcome()
     audio?.addEventListener('canplaythrough', onCanPlay)
@@ -106,18 +107,10 @@ export function useWelcomeSound({ enabled = true } = {}) {
     })
 
     return () => {
-      timers.forEach(clearTimeout)
       audio?.removeEventListener('canplaythrough', onCanPlay)
       window.removeEventListener('pageshow', onPageShow)
       window.removeEventListener('focus', onFocus)
       unsub()
     }
   }, [enabled])
-}
-
-/** Call from index.html inline script as early as possible */
-export function bootWelcomeSound() {
-  if (typeof window === 'undefined') return
-  getWelcomeAudio()
-  tryPlayWelcome()
 }

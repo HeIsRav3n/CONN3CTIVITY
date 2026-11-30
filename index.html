@@ -9,14 +9,14 @@
     <meta property="og:title" content="CONN3CTIVITY — Search • Find • Conn3ct" />
     <meta property="og:description" content="Search • Find • Conn3ct" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/og.png" />
+    <meta property="og:image" content="https://conn3ctivity-eight.vercel.app/og.png" />
     <meta property="og:image:width" content="2688" />
     <meta property="og:image:height" content="1536" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@conn3ctivity_" />
     <meta name="twitter:title" content="CONN3CTIVITY — Search • Find • Conn3ct" />
     <meta name="twitter:description" content="Search • Find • Conn3ct" />
-    <meta name="twitter:image" content="/og.png" />
+    <meta name="twitter:image" content="https://conn3ctivity-eight.vercel.app/og.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:ital,wght@0,100;0,200;0,300;0,400;0,600;0,700;1,300&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&display=swap" rel="stylesheet" />
@@ -31,29 +31,7 @@
       playsinline
       webkit-playsinline
     ></audio>
-    <script>
-      // Kick welcome audio as early as possible (before React mounts)
-      (function () {
-        var a = document.getElementById('welcome-audio')
-        if (!a) return
-        a.volume = 0.9
-        try {
-          if (localStorage.getItem('conn3ctivity_sound_muted') === '1') {
-            a.muted = true
-            return
-          }
-        } catch (e) {}
-        var tryPlay = function () {
-          var p = a.play()
-          if (p && p.catch) p.catch(function () {})
-        }
-        tryPlay()
-        a.addEventListener('canplaythrough', tryPlay, { once: true })
-        setTimeout(tryPlay, 100)
-        setTimeout(tryPlay, 500)
-        setTimeout(tryPlay, 1500)
-      })()
-    </script>
+    <script src="/boot.js"></script>
     <div id="root">
       <!-- Skeleton shown before React mounts — hides itself once root is populated -->
       <div id="app-loading" style="position:fixed;inset:0;background:#0B0A08;display:flex;align-items:center;justify-content:center;z-index:9999;flex-direction:column;gap:16px">
@@ -63,44 +41,7 @@
         </div>
       </div>
     </div>
-    <script>
-      // Render the fatal error panel with textContent only. The error
-      // message, file, line and stack come from the runtime and may
-      // contain markup, so they must never go through innerHTML.
-      var __errCount = 0
-      function __showFatalError(title, detail) {
-        var el = document.getElementById('app-loading')
-        if (el) el.remove()
-        var root = document.getElementById('root')
-        root.textContent = ''
-        var wrap = document.createElement('div')
-        wrap.setAttribute('style', 'padding:40px;background:#0b0a08;min-height:100vh;color:#C9A96E;font-family:monospace')
-        var h = document.createElement('h1')
-        h.setAttribute('style', 'color:#ef4444;margin-bottom:16px')
-        h.textContent = title
-        var pre = document.createElement('pre')
-        pre.setAttribute('style', 'white-space:pre-wrap;color:#EDE8DC;font-size:13px')
-        pre.textContent = detail
-        wrap.appendChild(h)
-        wrap.appendChild(pre)
-        root.appendChild(wrap)
-      }
-      window.onerror = function(msg, src, line, col, err) {
-        // Ignore canvas/animation errors (non-finite, requestAnimationFrame noise) and extension conflicts
-        if (msg && (msg.indexOf('non-finite') !== -1 || msg.indexOf('ethereum') !== -1 || msg.indexOf('CanvasRenderingContext2D') !== -1)) return true
-        __errCount++
-        if (__errCount > 1) return true // only show the first fatal error
-        __showFatalError('Runtime Error', msg + '\n\nFile: ' + src + ':' + line + ':' + col + '\n\n' + (err && err.stack || ''))
-      }
-      window.addEventListener('unhandledrejection', function(e) {
-        var msg = e.reason && (e.reason.message || String(e.reason))
-        if (msg && (msg.indexOf('non-finite') !== -1 || msg.indexOf('ethereum') !== -1)) return
-        if (msg && /supabase|AuthApiError|Failed to fetch|NetworkError|abort/i.test(msg)) return
-        __errCount++
-        if (__errCount > 1) return
-        __showFatalError('Unhandled Promise', e.reason && (e.reason.stack || e.reason.message || String(e.reason)))
-      })
-    </script>
+    <script src="/error-handler.js"></script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
