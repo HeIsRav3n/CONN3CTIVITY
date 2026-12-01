@@ -31,6 +31,45 @@ Cinematic Web3 community landing page — Discord-centric CM network. Built with
 
 Set `DISCORD_BOT_TOKEN` + `NEON_DATABASE_URL` on Vercel so the website keeps pulling Discord → Neon even if the bot host is down. Optional `CRON_SECRET` authenticates `GET /api/sync`. Keep `discord-bot.cjs` running for instant Gateway events (joins/leaves/roles).
 
+### Discord bot deploy (Docker)
+
+The bot has a deploy manifest now: [`Dockerfile`](Dockerfile).
+
+```bash
+docker build -t conn3ctivity-bot .
+docker run -d --name conn3ctivity-bot --restart unless-stopped \
+  --env-file .env -p 3001:3001 conn3ctivity-bot
+```
+
+The image runs `node discord-bot.cjs` with `--omit=dev` (the bot's runtime
+deps `pg`, `ws`, `dotenv` live in `dependencies` for this reason). The bot
+serves `GET /healthz` when `HEALTH_PORT` is set (3001 in the image) and the
+Docker `HEALTHCHECK` polls it, so a dead gateway process is noticed and the
+container is restarted instead of silently leaving the Realtime mirrors
+stale. Without `HEALTH_PORT` the bot behaves exactly as before.
+
+### Security notes
+
+- **Content-Security-Policy** is set in [`vercel.json`](vercel.json). The
+  two scripts that used to be inline in `index.html` (welcome-audio boot,
+  fatal error handler) live in `public/boot.js` and
+  `public/error-handler.js` so `script-src 'self'` holds. Allowed: Google
+  Fonts, Discord CDN avatars, unavatar.io, Supabase (https + wss), Vercel
+  Analytics, same-origin media.
+- **Profile roles are team-managed.** The profile form no longer sends a
+  `role` value, and `supabase-schema.sql` adds a `profiles_role_guard`
+  trigger that drops a client-supplied role on insert and rejects role
+  changes from an `authenticated` JWT. Team writes (service role / SQL
+  editor) are unaffected. Telegram handles stay publicly readable on
+  purpose: the map profile card displays them.
+- **Error handling:** uncaught errors are console-only once the app has
+  mounted; the full-page panel appears only for errors during initial
+  mount and never shows a stack trace.
+- **Fallback snapshot:** `src/data/serverInsights.json` is only the initial
+  value until the live `/api/stats` fetch lands. Refresh it with
+  `node fetchDiscordMap.cjs` (needs `DISCORD_BOT_TOKEN` + `DISCORD_GUILD_ID`
+  in `.env`); the numbers in it must never be hand-edited.
+
 ### One-shot map sync
 
 ```bash
@@ -63,6 +102,7 @@ Run the `profiles` section of [`supabase-schema.sql`](supabase-schema.sql) in th
 | `npm test` | Vitest smoke tests |
 | `npm run update-scammers` | Refresh Detectivity JSON |
 | `npm run bot` | Discord gateway bot (Neon + Supabase Realtime mirror) |
+| `docker build -t conn3ctivity-bot .` | Bot container image (see above) |
 | `npm run seed:live` | One-shot Neon → Supabase live table seed |
 
 ## Stack
@@ -71,6 +111,9 @@ Run the `profiles` section of [`supabase-schema.sql`](supabase-schema.sql) in th
 - Tailwind CSS v4
 - Framer Motion + Lenis
 - Custom 2D radial bubble map (`RadialBubbleMap`)
+- Numbered chapters (01 About → 07 Connect) with mono metadata, mega-menu
+  nav, one-sentence hero, one primary CTA, and a single scroll-reactive
+  atmosphere layer; heavy sections load as lazy chunks (main JS ~397 kB)
 - Neon Postgres (API source of truth for Discord data)
 - Supabase (Auth / profiles / Realtime live mirrors)
 - Vercel Analytics

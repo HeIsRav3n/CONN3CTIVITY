@@ -33,6 +33,13 @@ export function userFromSession(session) {
       || user.email
       || 'Conn3ctor',
     avatar_url: meta.avatar_url || meta.picture || discord?.identity_data?.avatar_url || null,
+    // Discord handle (e.g. "thejasich"), distinct from the display name.
+    // Used for owner-only exemptions (see App.jsx honeypot check).
+    handle:
+      meta.user_name
+      || meta.preferred_username
+      || discord?.identity_data?.user_name
+      || null,
   }
 }
 

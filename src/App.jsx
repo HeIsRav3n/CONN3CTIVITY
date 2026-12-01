@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import Lenis from 'lenis'
 import { motion, useScroll, useSpring } from 'framer-motion'
 import { useDeviceCapability } from './hooks/useDeviceCapability'
@@ -6,22 +6,81 @@ import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion'
 import { Navbar } from './components/Navbar'
 import { Footer } from './components/Footer'
 import { HeroSection } from './sections/HeroSection'
-import { AboutSection } from './sections/AboutSection'
-import { MVCSection } from './sections/MVCSection'
-import { PartnershipsSection } from './sections/PartnershipsSection'
-import { TeamSection } from './sections/TeamSection'
-import { GoalsSection } from './sections/GoalsSection'
-import { MapSection } from './sections/MapSection'
-import { DetectivitySection } from './sections/DetectivitySection'
-import { GlobalMascots } from './components/GlobalMascots'
-import { MascotTicTacToe } from './components/MascotTicTacToe'
-import { CursorGlow } from './components/CursorGlow'
-import { ProfileModal } from './components/ProfileModal'
 import { Analytics } from '@vercel/analytics/react'
 import { supabase, userFromSession } from './lib/supabase'
+import { TEAM } from './data/siteData'
 import { HoneypotTarpit } from './components/HoneypotTarpit'
 import { useSoundEffects } from './hooks/useSoundEffects'
 import { useWelcomeSound } from './hooks/useWelcomeSound'
+
+// Code splitting (bundle fix): every section below the hero — plus the
+// game, the profile modal and the ambient layers — is its own chunk that
+// loads on demand. The first paint only carries Hero, Navbar and Footer.
+const AboutSection = lazy(() => import('./sections/AboutSection').then((m) => ({ default: m.AboutSection })))
+const MVCSection = lazy(() => import('./sections/MVCSection').then((m) => ({ default: m.MVCSection })))
+const PartnershipsSection = lazy(() => import('./sections/PartnershipsSection').then((m) => ({ default: m.PartnershipsSection })))
+const TeamSection = lazy(() => import('./sections/TeamSection').then((m) => ({ default: m.TeamSection })))
+const GoalsSection = lazy(() => import('./sections/GoalsSection').then((m) => ({ default: m.GoalsSection })))
+const MapSection = lazy(() => import('./sections/MapSection').then((m) => ({ default: m.MapSection })))
+const DetectivitySection = lazy(() => import('./sections/DetectivitySection').then((m) => ({ default: m.DetectivitySection })))
+const GlobalMascots = lazy(() => import('./components/GlobalMascots').then((m) => ({ default: m.GlobalMascots })))
+const MascotTicTacToe = lazy(() => import('./components/MascotTicTacToe').then((m) => ({ default: m.MascotTicTacToe })))
+const CursorGlow = lazy(() => import('./components/CursorGlow').then((m) => ({ default: m.CursorGlow })))
+const ProfileModal = lazy(() => import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal })))
+
+// Fallback shown while a lazy section chunk loads. It carries the section
+// id so anchor navigation works before the chunk arrives.
+function SectionFallback({ id, label }) {
+  return (
+    <section id={id} aria-label={`Loading ${label}`} className="relative py-24 md:py-32 px-4">
+      <div className="max-w-6xl mx-auto flex flex-col items-center gap-3">
+        <span className="font-['Josefin_Sans'] text-[0.6rem] tracking-[0.35em] uppercase" style={{ color: '#C9A96E' }}>
+          Loading // {label}
+        </span>
+        <span className="block h-px w-24" style={{ background: 'rgba(201,169,110,0.3)' }} />
+      </div>
+    </section>
+  )
+}
+
+// One persistent atmosphere for the whole page (research: a single ribbon
+// / particle field running the full page height, changing with scroll,
+// instead of a new background per section). Pure CSS, scroll-reactive via
+// rAF, and off entirely for reduced motion or mobile.
+function PageRibbon({ enabled }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!enabled) return undefined
+    let raf = 0
+    const update = () => {
+      raf = 0
+      const y = window.scrollY || 0
+      const el = ref.current
+      if (el) {
+        // Slow drift with scroll: the field deepens as you travel down.
+        const t = Math.min(y / 4000, 1)
+        el.style.opacity = String(0.55 + t * 0.45)
+        el.style.transform = `translateY(${(-y * 0.04).toFixed(1)}px)`
+      }
+    }
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (raf) cancelAnimationFrame(raf)
+    }
+  }, [enabled])
+  if (!enabled) return null
+  return (
+    <div ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      <div className="cinematic-aurora cinematic-aurora-a" style={{ top: '12%' }} />
+      <div className="cinematic-aurora cinematic-aurora-b" style={{ top: '58%' }} />
+    </div>
+  )
+}
 
 // Page scroll progress bar — app level, not tied to the hero, so it stays
 // mounted and accurate across every section.
@@ -42,6 +101,9 @@ function ScrollProgressBar({ progress }) {
 export default function App() {
   // Remove the HTML loading skeleton once React has mounted
   useEffect(() => {
+    // M1: tells public/error-handler.js the app mounted, so later errors
+    // are console-only and never wipe the page.
+    window.__conn3ctivityMounted = true
     const el = document.getElementById('app-loading')
     if (el) el.style.opacity = '0'
     const t = setTimeout(() => { if (el) el.remove() }, 400)
@@ -144,6 +206,21 @@ export default function App() {
   }, [device.isMobile, reducedMotion])
 
   // --- CRAZY ASS SECURITY SYSTEM (HONEYPOT & SHUTDOWN) ---
+  // L8: a logged-in owner session is exempt from the tarpit. The owner is
+  // the founder listed in the team data (handle thejasich); the exemption
+  // only applies while that Discord account is signed in, and changes
+  // nothing for anyone else — including other signed-in members.
+  const ownerHandles = TEAM.filter((t) => /founder/i.test(t.role || ''))
+    .map((t) => (t.handle || '').toLowerCase())
+  const isOwnerSession = !!discordUser
+    && ownerHandles.includes((discordUser.handle || discordUser.username || '').toLowerCase())
+  useEffect(() => {
+    if (!isOwnerSession) return undefined
+    // Clear any stale lockout the owner picked up before signing in.
+    try { localStorage.removeItem('tarpit_timeout') } catch { /* private mode */ }
+    return undefined
+  }, [isOwnerSession])
+
   const path = window.location.pathname.toLowerCase()
   const isHackAttempt = ['/wp-admin', '/phpmyadmin', '/.env', '/config.json', '/shell.php', '/backup.zip', '/database.sql'].some(p => path.includes(p))
   let tarpitUntil = 0
@@ -152,11 +229,11 @@ export default function App() {
   } catch { /* private mode */ }
   const isRebooting = tarpitUntil > Date.now()
 
-  if (isRebooting) {
+  if (isRebooting && !isOwnerSession) {
     return <HoneypotTarpit state="rebooting" />
   }
 
-  if (isHackAttempt) {
+  if (isHackAttempt && !isOwnerSession) {
     return <HoneypotTarpit state="breach" />
   }
 
@@ -165,34 +242,61 @@ export default function App() {
   return (
     <div className="relative min-h-screen overflow-x-clip w-full" style={{ background: 'var(--void)' }}>
       <ScrollProgressBar progress={smoothProgress} />
-      {showAmbientFx && <CursorGlow />}
+      <PageRibbon enabled={showAmbientFx} />
+      {showAmbientFx && (
+        <Suspense fallback={null}>
+          <CursorGlow />
+        </Suspense>
+      )}
       <Navbar
         user={discordUser}
         onLogout={handleLogout}
         onProfileClick={() => setProfileOpen(true)}
       />
 
-      {showAmbientFx && <GlobalMascots />}
+      {showAmbientFx && (
+        <Suspense fallback={null}>
+          <GlobalMascots />
+        </Suspense>
+      )}
 
-      <MascotTicTacToe isOpen={gameOpen} onClose={() => setGameOpen(false)} user={discordUser} />
-      <ProfileModal isOpen={profileOpen} onClose={() => setProfileOpen(false)} user={discordUser} />
+      <Suspense fallback={null}>
+        <MascotTicTacToe isOpen={gameOpen} onClose={() => setGameOpen(false)} user={discordUser} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ProfileModal isOpen={profileOpen} onClose={() => setProfileOpen(false)} user={discordUser} />
+      </Suspense>
 
       <main className="relative z-10">
         <HeroSection onThreeClick={() => setGameOpen(true)} />
         <div>
-          <AboutSection />
+          <Suspense fallback={<SectionFallback id="about" label="About" />}>
+            <AboutSection />
+          </Suspense>
           <div className="section-divider mx-8" />
-          <MVCSection />
+          <Suspense fallback={<SectionFallback id="mvc-spotlight" label="MVC Spotlight" />}>
+            <MVCSection />
+          </Suspense>
           <div className="section-divider mx-8" />
-          <PartnershipsSection />
+          <Suspense fallback={<SectionFallback id="partnerships" label="Partnerships" />}>
+            <PartnershipsSection />
+          </Suspense>
           <div className="section-divider mx-8" />
-          <TeamSection />
+          <Suspense fallback={<SectionFallback id="team" label="Team" />}>
+            <TeamSection />
+          </Suspense>
           <div className="section-divider mx-8" />
-          <MapSection />
+          <Suspense fallback={<SectionFallback id="map" label="Conn3ction Map" />}>
+            <MapSection />
+          </Suspense>
           <div className="section-divider mx-8" />
-          <DetectivitySection />
+          <Suspense fallback={<SectionFallback id="detectivity" label="Detectivity" />}>
+            <DetectivitySection />
+          </Suspense>
           <div className="section-divider mx-8" />
-          <GoalsSection />
+          <Suspense fallback={<SectionFallback id="connect" label="Connect" />}>
+            <GoalsSection />
+          </Suspense>
         </div>
       </main>
 

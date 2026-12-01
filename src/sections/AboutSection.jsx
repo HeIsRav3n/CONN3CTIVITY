@@ -5,6 +5,7 @@ import { AtmosphereBackdrop } from '../components/AtmosphereBackdrop'
 import { MascotScene } from '../components/three/MascotScene'
 import { use3DTilt } from '../hooks/use3DTilt'
 import { luxuryEase, viewportOnce } from '../lib/motion'
+import { ChapterLine } from '../components/SectionHeader'
 
 function MascotCard({ name, role, desc, img, color, delay }) {
   const [hover, setHover] = useState(false)
@@ -26,7 +27,7 @@ function MascotCard({ name, role, desc, img, color, delay }) {
       className="p-4 relative overflow-hidden group w-full h-full gold-sheen"
       style={{
         background: 'rgba(237,232,220,0.02)',
-        border: `1px solid ${color}28`,
+        border: `1px solid color-mix(in srgb, ${color} 16%, transparent)`,
         borderRadius: 2,
         transformStyle: 'preserve-3d',
         rotateX: tilt.rotateX,
@@ -40,7 +41,7 @@ function MascotCard({ name, role, desc, img, color, delay }) {
       <div className="relative z-10">
         <div className="flex items-center gap-3 mb-1">
           <h3 className="font-['Josefin_Sans'] text-lg tracking-[0.14em] uppercase" style={{ color, fontWeight: 400 }}>{name}</h3>
-          <div className="h-px flex-1" style={{ background: `linear-gradient(90deg, ${color}40, transparent)` }} />
+          <div className="h-px flex-1" style={{ background: `linear-gradient(90deg, color-mix(in srgb, ${color} 25%, transparent), transparent)` }} />
         </div>
         <p className="font-['Josefin_Sans'] text-[0.65rem] tracking-[0.18em] uppercase mb-2" style={{ color: 'var(--cream)' }}>{role}</p>
         <p className="font-['Josefin_Sans'] text-xs leading-relaxed" style={{ color: 'var(--text-faint)', fontWeight: 300 }}>{desc}</p>
@@ -66,6 +67,7 @@ export function AboutSection() {
               viewport={{ once: true }}
               transition={{ duration: 0.8 }}
             >
+              <ChapterLine index="01" label="About" align="left" />
               <div className="tag-cream inline-flex mb-8">What We Are</div>
 
               <h2

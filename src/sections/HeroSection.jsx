@@ -415,9 +415,9 @@ export function HeroSection({ onThreeClick }) {
             style={{
               fontFamily: "'Josefin Sans', sans-serif",
               fontWeight: 300,
-              fontSize: 'clamp(0.75rem, 1.5vw, 0.95rem)',
+              fontSize: 'clamp(0.85rem, 1.8vw, 1.05rem)',
               letterSpacing: '0.1em',
-              color: 'rgba(237,232,220,0.38)',
+              color: 'rgba(237,232,220,0.62)',
               maxWidth: '38ch',
               margin: '0 auto 2rem',
               lineHeight: 1.9,
@@ -426,12 +426,13 @@ export function HeroSection({ onThreeClick }) {
             We find projects. We build bridges. We grow communities.
           </motion.p>
 
-          {/* CTA Buttons */}
+          {/* One CTA: explore the map. Request access stays reachable as a
+              quiet text link below, not a competing button. */}
           <motion.div
             initial={{ opacity: 0, y: 20, filter: 'blur(8px)' }}
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             transition={{ delay: 1.55, duration: 0.9, ease: luxuryEase }}
-            className="flex items-center justify-center gap-4 flex-wrap mb-8"
+            className="flex flex-col items-center justify-center gap-4 mb-8"
           >
             <motion.a
               href="#map"
@@ -463,33 +464,20 @@ export function HeroSection({ onThreeClick }) {
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>
             </motion.a>
-
-            <motion.a
+            <a
               href="#connect"
-              className="w-full max-w-[320px] justify-center sm:w-auto"
-              whileHover={{ scale: 1.04 }}
-              whileTap={{ scale: 0.97 }}
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.6rem',
-                padding: '0.85rem 2.2rem',
-                background: 'transparent',
-                color: 'rgba(237,232,220,0.7)',
                 fontFamily: "'Josefin Sans', sans-serif",
                 fontWeight: 300,
-                fontSize: '0.7rem',
-                letterSpacing: '0.3em',
+                fontSize: '0.68rem',
+                letterSpacing: '0.25em',
                 textTransform: 'uppercase',
-                borderRadius: '3px',
-                border: '1px solid rgba(237,232,220,0.18)',
+                color: 'rgba(237,232,220,0.45)',
                 textDecoration: 'none',
-                transition: 'all 0.3s ease',
-                backdropFilter: 'blur(8px)',
               }}
             >
-              REQUEST ACCESS
-            </motion.a>
+              Request access →
+            </a>
           </motion.div>
 
           {/* Quiet live pulse — secondary to brand */}

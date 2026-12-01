@@ -3,6 +3,7 @@ import { BioPod } from '../components/BioPod'
 import { AtmosphereBackdrop } from '../components/AtmosphereBackdrop'
 import { TEAM } from '../data/siteData'
 import { fadeIn, fadeUp, staggerContainer, viewportOnce } from '../lib/motion'
+import { ChapterLine } from '../components/SectionHeader'
 
 export function TeamSection() {
   return (
@@ -18,6 +19,7 @@ export function TeamSection() {
           viewport={viewportOnce}
           className="text-center mb-14"
         >
+          <ChapterLine index="04" label="Team" />
           <motion.div
             variants={fadeUp}
             className="tag-gold inline-flex mb-8"

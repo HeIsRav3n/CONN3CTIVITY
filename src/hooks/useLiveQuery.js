@@ -9,6 +9,13 @@ import {
 /**
  * Initial fetch + optional Supabase Realtime subscription + adaptive polling fallback.
  *
+ * Single polling chain, guaranteed (M3): scheduling is guarded by a
+ * `timerPending` flag, loads in flight are tracked by `loading`, and every
+ * load carries a generation number — a stale response (an older load
+ * resolving after a newer one) can never overwrite newer data.
+ * `forceRefresh` while a load is in flight does not start a second chain;
+ * it records a pending refresh that runs once the in-flight load lands.
+ *
  * @param {object} options
  * @param {() => Promise<any>} options.fetcher
  * @param {(data: any) => string|null|undefined} [options.getUpdatedAt]
@@ -44,37 +51,70 @@ export function useLiveQuery({
 
     let cancelled = false
     let timer = null
+    let timerPending = false
+    let loading = false
+    let pendingRefresh = false
+    let generation = 0
     let channel = null
 
     async function load() {
+      // A load is already in flight: remember to refresh once it lands
+      // instead of starting a second chain.
+      if (loading) {
+        pendingRefresh = true
+        return
+      }
+      loading = true
+      const gen = ++generation
       try {
         const next = await fetcherRef.current()
-        if (cancelled) return
+        // Stale guard: a newer load has already started, so this result
+        // must not overwrite it. Also respect unmount.
+        if (cancelled || gen !== generation) return
         dataRef.current = next
         setData(next)
         const hasData = Array.isArray(next) ? next.length > 0 : next != null
         const updatedAt = getUpdatedAtRef.current(next)
         setStatus(resolveDataStatus(updatedAt, { fetchedOk: true, hasData }))
       } catch {
-        if (cancelled) return
+        if (cancelled || gen !== generation) return
         const hasData = Array.isArray(dataRef.current)
           ? dataRef.current.length > 0
           : dataRef.current != null
         setStatus(resolveDataStatus(null, { fetchedOk: false, hasData }))
+      } finally {
+        loading = false
       }
     }
 
     const schedule = () => {
+      if (cancelled || timerPending) return
+      timerPending = true
       const delay = document.hidden ? LIVE_BACKGROUND_POLL_MS : LIVE_POLL_MS
       timer = setTimeout(async () => {
+        timerPending = false
         await load()
-        if (!cancelled) schedule()
+        if (cancelled) return
+        // A refresh was requested mid-load: run it now, then resume the
+        // single chain. Otherwise schedule the next tick.
+        if (pendingRefresh) {
+          pendingRefresh = false
+          await load()
+          if (!cancelled) schedule()
+        } else {
+          schedule()
+        }
       }, delay)
     }
 
     const forceRefresh = () => {
       if (cancelled) return
+      if (loading) {
+        pendingRefresh = true
+        return
+      }
       clearTimeout(timer)
+      timerPending = false
       load().finally(() => {
         if (!cancelled) schedule()
       })
@@ -122,6 +162,7 @@ export function useLiveQuery({
     return () => {
       cancelled = true
       clearTimeout(timer)
+      timerPending = false
       document.removeEventListener('visibilitychange', forceRefresh)
       window.removeEventListener('online', forceRefresh)
       if (channel) supabase?.removeChannel(channel)

@@ -886,6 +886,10 @@ export function RadialBubbleMap({
         s.hoverId = null
         s.pointer.down = false
         s.pointer.mode = null
+        // L12: a pointercancel fired off-canvas could leave a stale entry
+        // in the active-pointers map (stuck pinch-zoom state). Clear it.
+        s.pointers.clear()
+        s.pinch = null
       }
       canvas.style.cursor = 'grab'
     }

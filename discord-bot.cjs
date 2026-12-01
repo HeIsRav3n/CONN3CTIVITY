@@ -45,6 +45,18 @@ const INTENTS = 1 | 2 | 256
 
 const COLOURS = ['#22c55e','#ef4444','#3b82f6','#f59e0b','#a855f7','#ec4899','#06b6d4','#f97316','#8b5cf6','#14b8a6']
 
+// L11: a malformed body must never throw inside a promise executor or a
+// websocket handler and crash the process with no supervisor to restart
+// it. Parse defensively and report instead.
+function safeJsonParse(body, context) {
+  try {
+    return { ok: true, value: JSON.parse(body) }
+  } catch (err) {
+    console.error(`[Bot] Invalid JSON (${context}):`, err.message)
+    return { ok: false, value: null }
+  }
+}
+
 if (!BOT_TOKEN) { console.error('[Bot] DISCORD_BOT_TOKEN missing'); process.exit(1) }
 if (!NEON_URL)   { console.warn('[Bot] NEON_DATABASE_URL missing — Neon writes disabled') }
 if (!SUPABASE_URL || !SERVICE_KEY) {
@@ -70,13 +82,18 @@ function discordGet(path) {
       res.on('data', c => body += c)
       res.on('end', () => {
         if (res.statusCode === 429) {
-          const retryAfter = (JSON.parse(body).retry_after || 1) * 1000
+          const parsed = safeJsonParse(body, `429 ${path}`)
+          const retryAfter = ((parsed.value && parsed.value.retry_after) || 1) * 1000
           setTimeout(() => discordGet(path).then(resolve).catch(reject), retryAfter)
           return
         }
-        res.statusCode < 200 || res.statusCode >= 300
-          ? reject(new Error(`Discord ${path} → ${res.statusCode}`))
-          : resolve(JSON.parse(body))
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          reject(new Error(`Discord ${path} → ${res.statusCode}`))
+          return
+        }
+        const parsed = safeJsonParse(body, path)
+        if (parsed.ok) resolve(parsed.value)
+        else reject(new Error(`Discord ${path} → invalid JSON`))
       })
     })
     req.on('error', reject)
@@ -265,22 +282,12 @@ async function fullSync() {
     const mvc        = members.find(m  => m.roles.includes(MVC_ROLE))
     conn3ctorCount   = conn3ctors.length
 
-    const nodes = conn3ctors.map((m, i) => {
-      const u = m.user
-      const avatar = u.avatar
-        ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128`
-        : `https://cdn.discordapp.com/embed/avatars/${Number(BigInt(u.id) % 6n)}.png`
-      const nick = m.nick || u.global_name || u.username
-      const xMatch = nick.match(/@([a-zA-Z0-9_]{1,15})/)
-      return {
-        id: u.id, name: nick,
-        discord_handle: `@${u.username}`,
-        avatar, color: COLOURS[i % COLOURS.length],
-        group: (i % 8) + 1,
-        x_handle: xMatch ? xMatch[1] : null,
-        updated_at: new Date().toISOString(),
-      }
-    })
+    // M5: colour/group derive from the member id (same as
+    // buildConn3ctorRow in the role-update path), never from list position,
+    // so a bubble never changes colour on the 60 s full sync.
+    const nodes = conn3ctors
+      .map((m) => buildConn3ctorRow(m, Number(BigInt(m.user.id) % BigInt(COLOURS.length))))
+      .filter(Boolean)
 
     for (let i = 0; i < nodes.length; i += 100) {
       await dualUpsert('conn3ctors', nodes.slice(i, i + 100))
@@ -343,7 +350,9 @@ function connectGateway() {
   ws.on('open', () => console.log('[Gateway] Connected'))
 
   ws.on('message', (raw) => {
-    const payload = JSON.parse(raw.toString())
+    const parsed = safeJsonParse(raw.toString(), 'gateway')
+    if (!parsed.ok) return
+    const payload = parsed.value
     const { op, d, s, t } = payload
     if (s) lastSeq = s
 
@@ -399,7 +408,7 @@ function connectGateway() {
 }
 
 function reconnect() {
-  if (ws) { try { ws.terminate() } catch {} }
+  if (ws) { try { ws.terminate() } catch { /* best effort — refreshed on the next sync */ } }
   clearInterval(heartbeatInterval)
   connectGateway()
 }
@@ -450,7 +459,7 @@ async function handleEvent(type, data) {
           try {
             const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM conn3ctors')
             conn3ctorCount = rows[0]?.n ?? conn3ctorCount
-          } catch {}
+          } catch { /* best effort — refreshed on the next sync */ }
         }
         await pushStats()
       }
@@ -501,13 +510,13 @@ async function handleMemberRoleUpdate(data) {
     const guild = await discordGet(`/guilds/${GUILD_ID}?with_counts=true`)
     memberCount = guild.approximate_member_count || memberCount
     onlineCount = guild.approximate_presence_count || onlineCount
-  } catch {}
+  } catch { /* best effort — refreshed on the next sync */ }
 
   if (pool) {
     try {
       const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM conn3ctors')
       conn3ctorCount = rows[0]?.n ?? conn3ctorCount
-    } catch {}
+    } catch { /* best effort — refreshed on the next sync */ }
   }
 
   await pushStats()
@@ -524,8 +533,24 @@ function debouncedPresenceUpdate() {
         onlineCount = newOnline
         await pushStats()
       }
-    } catch {}
+    } catch { /* best effort — refreshed on the next sync */ }
   }, 3000)
+}
+
+// L11: tiny health endpoint for container supervision (Dockerfile
+// HEALTHCHECK). Disabled unless HEALTH_PORT is set.
+if (process.env.HEALTH_PORT) {
+  const http = require('http')
+  const port = parseInt(process.env.HEALTH_PORT, 10) || 3001
+  http.createServer((req, res) => {
+    if (req.url === '/healthz') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, members: memberCount, online: onlineCount, conn3ctors: conn3ctorCount }))
+    } else {
+      res.writeHead(404)
+      res.end()
+    }
+  }).listen(port, () => console.log(`[Bot] Health endpoint on :${port}/healthz`))
 }
 
 console.log(

@@ -8,16 +8,36 @@ const COLOURS = ['#22c55e', '#ef4444', '#3b82f6', '#f59e0b', '#a855f7', '#ec4899
 
 let inflight = null
 
-async function discordGet(path) {
+const DISCORD_TIMEOUT_MS = 15_000
+const DISCORD_429_MAX_RETRIES = 3
+
+// Deterministic per-member style (M5): colour and group derive from the
+// Discord user id, matching the bot and fetchDiscordMap.cjs, so a bubble
+// never changes colour depending on which writer synced last.
+function styleFor(userId) {
+  const idx = Number(BigInt(userId) % BigInt(COLOURS.length))
+  return { color: COLOURS[idx], group: (idx % 8) + 1 }
+}
+
+async function discordGet(path, attempt = 0) {
   const token = process.env.DISCORD_BOT_TOKEN
   if (!token) throw new Error('DISCORD_BOT_TOKEN is not configured')
+  // L10: every Discord call times out instead of hanging a serverless
+  // invocation forever.
   const res = await fetch(`https://discord.com/api/v10${path}`, {
     headers: { Authorization: `Bot ${token}` },
+    signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS),
   })
   if (res.status === 429) {
+    // L10: the old code recursed without a limit, so sustained
+    // rate-limiting grew the call stack on every retry. Cap at 3, then
+    // throw so the caller can fall back to cached data.
+    if (attempt >= DISCORD_429_MAX_RETRIES) {
+      throw new Error(`Discord ${path} → 429 after ${DISCORD_429_MAX_RETRIES} retries`)
+    }
     const body = await res.json().catch(() => ({}))
     await new Promise((r) => setTimeout(r, (body.retry_after || 1) * 1000))
-    return discordGet(path)
+    return discordGet(path, attempt + 1)
   }
   if (!res.ok) throw new Error(`Discord ${path} → ${res.status}`)
   return res.json()
@@ -70,17 +90,18 @@ async function runSync() {
   const mvc = members.find((m) => (m.roles || []).includes(MVC_ROLE))
   const now = new Date().toISOString()
 
-  const nodes = conn3ctors.map((m, i) => {
+  const nodes = conn3ctors.map((m) => {
     const u = m.user
     const nick = m.nick || u.global_name || u.username
     const xMatch = String(nick || '').match(/@([a-zA-Z0-9_]{1,15})/)
+    const { color, group } = styleFor(u.id)
     return {
       id: u.id,
       name: nick,
       discord_handle: `@${u.username}`,
       avatar: avatarUrl(u, 128),
-      color: COLOURS[i % COLOURS.length],
-      group: (i % 8) + 1,
+      color,
+      group,
       x_handle: xMatch ? xMatch[1] : null,
       updated_at: now,
     }

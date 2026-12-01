@@ -2,6 +2,7 @@ import { motion, MotionConfig } from 'framer-motion'
 import { PARTNERSHIPS, SITE_DATA, TEAM } from '../data/siteData'
 import { luxuryEase, viewportOnce } from '../lib/motion'
 import { sanitizeUrl } from '../lib/sanitizeUrl'
+import { ChapterLine } from '../components/SectionHeader'
 
 const MOTTO_WORDS = ['SEARCH', 'FIND', 'CONN3CT']
 const WORD_COLORS = ['#EDE8DC', '#C9A96E', '#EDE8DC']
@@ -68,7 +69,7 @@ function StatItem({ value, label, color, index }) {
         // card. The card must be solid enough to keep its text readable
         // wherever the floating mascots drift behind it.
         background: 'rgba(11,10,8,0.96)',
-        border: `1px solid ${color}18`,
+        border: `1px solid color-mix(in srgb, ${color} 10%, transparent)`,
         borderRadius: 2,
       }}
     >
@@ -197,6 +198,7 @@ export function GoalsSection() {
       <div className="max-w-7xl mx-auto relative z-[2]">
         {/* Motto */}
         <div className="text-center mb-20">
+          <ChapterLine index="07" label="Connect" />
           <motion.div
             initial={{ opacity: 0 }}
             whileInView={{ opacity: 1 }}

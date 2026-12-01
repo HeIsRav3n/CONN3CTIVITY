@@ -45,16 +45,26 @@ export function ProfileModal({ isOpen, onClose, user }) {
     if (!quiet) setIsLoading(true);
     setSaveState('saving');
 
+    // Local mirror carries no role (H2): the cached copy is display-only
+    // and must never smuggle a client-chosen role back into state.
+    const mirror = { ...data };
+    delete mirror.role;
+
     if (!supabase) {
       try {
-        localStorage.setItem(`profile_${user.id}`, JSON.stringify(data));
-        localStorage.setItem(`profile_${user.discord_id || user.id}`, JSON.stringify(data));
+        localStorage.setItem(`profile_${user.id}`, JSON.stringify(mirror));
+        localStorage.setItem(`profile_${user.discord_id || user.id}`, JSON.stringify(mirror));
       } catch { /* private mode */ }
       setSaveState('saved');
       if (!quiet) setIsLoading(false);
       return true;
     }
 
+    // H2: `role` is deliberately NOT in this payload. It is a public trust
+    // signal shown on the map card, and any signed-in user could otherwise
+    // label themselves "Founder" or "Admin". Role is server/team-managed
+    // only (see the profiles_role_guard trigger in supabase-schema.sql);
+    // the client only ever reads it back from the database for display.
     const payload = {
       id: user.id,
       username: user.username,
@@ -68,7 +78,6 @@ export function ProfileModal({ isOpen, onClose, user }) {
       services: data.services,
       experience: data.experience,
       communities: data.communities,
-      role: data.role,
       updated_at: new Date().toISOString(),
     };
 
@@ -76,8 +85,8 @@ export function ProfileModal({ isOpen, onClose, user }) {
 
     // Also mirror under discord snowflake key in localStorage for map fallback
     try {
-      localStorage.setItem(`profile_${user.discord_id || user.id}`, JSON.stringify(data));
-      localStorage.setItem(`profile_${user.id}`, JSON.stringify(data));
+      localStorage.setItem(`profile_${user.discord_id || user.id}`, JSON.stringify(mirror));
+      localStorage.setItem(`profile_${user.id}`, JSON.stringify(mirror));
     } catch {
       // ignore
     }
@@ -332,16 +341,16 @@ export function ProfileModal({ isOpen, onClose, user }) {
                         </div>
                         <div>
                           <label className={labelStyle}>Role Held</label>
-                          <select
-                            value={profileData.role}
-                            onChange={(e) => setProfileData({ ...profileData, role: e.target.value })}
-                            className={inputStyle}
+                          {/* H2: read-only. The role shown here comes from
+                              the database and is assigned by the team — it
+                              can no longer be changed from this form. */}
+                          <div
+                            className="w-full bg-black/40 border border-[#C9A96E]/20 rounded-sm px-3 py-2 text-[#EDE8DC] text-xs font-['Josefin_Sans']"
+                            title="Role is assigned by the team"
                           >
-                            <option value="Founder">Founder</option>
-                            <option value="Collab Manager">Collab Manager</option>
-                            <option value="Advisor">Advisor</option>
-                            <option value="Moderator">Moderator</option>
-                          </select>
+                            {profileData.role || 'Collab Manager'}
+                            <span className="block text-[0.6rem] tracking-[0.15em] uppercase text-[#C9A96E]/50 mt-1">Set by the team</span>
+                          </div>
                         </div>
                       </div>
 
